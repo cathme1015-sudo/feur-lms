@@ -5819,6 +5819,8 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
               <div class="form-group"><label class="field-lbl" for="bookTitle">Main Title*</label><input type="text" id="bookTitle" placeholder="Full title" required></div>
               <div class="form-group"><label class="field-lbl" for="bookAdditionalTitle">Additional/Alternate Title</label><input type="text" id="bookAdditionalTitle" placeholder="Additional or alternate title"></div>
               <div class="form-group">
+                <div class="form-group"><label class="field-lbl" for="bookAdditionalTitle">Additional/Alternate Title</label><input type="text" id="bookAdditionalTitle" placeholder="Additional or alternate title"></div>
+<div class="form-group"><label class="field-lbl" for="bookSeries">Series</label><input type="text" id="bookSeries" placeholder="e.g. Magic Tree House ; Book 5"></div>s
                 <label class="field-lbl" for="bookAuthor">Personal Name - Main Entry*</label>
                 <div class="catalog-inline-pair">
                   <input type="text" id="bookAuthor" placeholder="Last Name, First Name" required oninput="autoGenerateCutter()">
@@ -7534,6 +7536,7 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
             summaryHtml +
             '<div class="opac-modal-meta-grid">' +
               '<div class="opac-modal-meta-row"><span class="opac-modal-meta-lbl">ISBN</span><span class="opac-modal-meta-val">' + val(group.isbn) + '</span></div>' +
+        (String(group.series || '').trim() ? '<div class="opac-modal-meta-row"><span class="opac-modal-meta-lbl">Series</span><span class="opac-modal-meta-val">' + val(group.series) + '</span></div>' : '') +
               '<div class="opac-modal-meta-row"><span class="opac-modal-meta-lbl">Publisher</span><span class="opac-modal-meta-val accent">' + val(pubLine) + '</span></div>' +
               '<div class="opac-modal-meta-row"><span class="opac-modal-meta-lbl">Description</span><span class="opac-modal-meta-val">' + val(descLine) + '</span></div>' +
               '<div class="opac-modal-meta-row"><span class="opac-modal-meta-lbl">Genre</span><span class="opac-modal-meta-val">' + val(group.genre || group.collectionType) + '</span></div>' +
@@ -8513,7 +8516,8 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
               bookEdition:b.edition, bookCopyNumber:b.copyNumber || '', bookVolume:b.volume || '', bookSection:b.section,
               bookClassNum:b.classNum, bookCutter:b.cutter, bookYear:b.year,
               bookCallNo:b.callNumber, bookSubjectHeadings:b.subjectHeadings || '',
-              bookCoverUrl:b.coverUrl || '', bookLexileLevel:b.lexileLevel || '', bookAdditionalTitle:b.additionalTitle || '', bookPlace:b.placeOfPublication || '', bookPages:b.pages || '', bookDimension:b.dimension || '', bookIllustrations:b.illustrations || '', bookNotes:b.notes || '',
+              bookCoverUrl:b.coverUrl || '', bookLexileLevel:b.lexileLevel || '', bookAdditionalTitle:b.additionalTitle || '', bookSeries:b.series || '', bookPlace:b.placeOfPublication || '', additionalTitle: document.getElementById('bookAdditionalTitle').value.trim(),
+series: document.getElementById('bookSeries') ? document.getElementById('bookSeries').value.trim() : '',bookPlace:b.placeOfPublication || '', bookPages:b.pages || '', bookDimension:b.dimension || '', bookIllustrations:b.illustrations || '', bookNotes:b.notes || '',
               bookAbstract: b.abstract || '',
               bookSummary: b.summary || '',
               bookAuthorJobTitle: b.authorJobTitle || '',
