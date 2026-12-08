@@ -5883,32 +5883,155 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
       </div>
     </section>
 
-    <!-- STOCKTAKING AUDIT (WITH MISSHELVED DETECTOR) -->
+<!-- STOCKTAKING AUDIT (WITH RECONCILIATION & MISSING DETECTOR) -->
     <section id="tab-stocktaking" class="tab-content">
-      <div class="standard-container">
-        <h2>Stocktaking Audit</h2><p class="subtitle">Audit physical shelf items, verify presence, and instantly detect mis-shelved books.</p>
-        <form id="stocktakingForm" onsubmit="handleStocktakingScan(event)">
-          <div class="row">
-            <div class="form-group">
-              <label class="field-lbl" for="stockShelfLocation">Target Shelf / Section</label>
-              <input type="text" id="stockShelfLocation" placeholder="e.g. Fic, Ref, or 500-599" value="Fic">
+      <div class="wide-container" style="max-width: 1180px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+          <div>
+            <h2>Stocktaking &amp; Inventory Audit</h2>
+            <p class="subtitle" style="margin-bottom:0;">Scan shelf items in batches, detect mis-shelved books, and reconcile missing inventory.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="exportStocktakingCsv('scanned')">Export Scanned CSV</button>
+            <button type="button" class="btn btn-secondary" onclick="exportStocktakingCsv('missing')">Export Missing CSV</button>
+          </div>
+        </div>
+
+        <!-- LIVE PROGRESS METRICS -->
+        <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px;">
+          <div class="stat-card" style="padding:1rem;"><div class="stat-val" id="stockStatExpected">—</div><div class="stat-lbl">Expected on Shelf</div></div>
+          <div class="stat-card" style="padding:1rem;"><div class="stat-val" style="color:#16a34a;" id="stockStatVerified">0</div><div class="stat-lbl">Verified / Scanned</div></div>
+          <div class="stat-card" style="padding:1rem;"><div class="stat-val" style="color:#dc2626;" id="stockStatMissing">—</div><div class="stat-lbl">Unscanned (Missing)</div></div>
+          <div class="stat-card" style="padding:1rem;"><div class="stat-val" style="color:#d97706;" id="stockStatMisshelved">0</div><div class="stat-lbl">Mis-shelved</div></div>
+          <div class="stat-card" style="padding:1rem;"><div class="stat-val" style="color:#0284c7;" id="stockStatCheckedOut">—</div><div class="stat-lbl">Out on Loan</div></div>
+        </div>
+
+        <div style="background:#e2e8f0; border-radius:999px; height:10px; overflow:hidden; margin-bottom:18px;">
+          <div id="stockProgressBar" style="height:100%; width:0%; background:#006633; transition:width 0.3s ease;"></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 18px; align-items: start;">
+          <!-- LEFT: SCANNER & QUEUE -->
+          <div class="standard-container" style="margin:0; max-width:none; padding:1.5rem;">
+            <h3 style="margin-bottom:10px;">1. Scan Shelf Barcodes</h3>
+            <form id="stocktakingForm" onsubmit="handleStocktakingScan(event)">
+              <div class="row">
+                <div class="form-group">
+                  <label class="field-lbl" for="stockShelfLocation">Target Shelf / Section</label>
+                  <input type="text" id="stockShelfLocation" placeholder="e.g. Fic, Ref, or 500-599" value="Fic">
+                </div>
+                <div class="form-group">
+                  <label class="field-lbl" for="stockCondition">Item Condition</label>
+                  <select id="stockCondition">
+                    <option value="Good" selected>Good</option>
+                    <option value="Fair / Used">Fair / Used</option>
+                    <option value="Needs Binding Repair">Needs Binding Repair</option>
+                    <option value="Damaged">Damaged</option>
+                    <option value="Missing Spine Label">Missing Spine Label</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="field-lbl scan-option-label" for="stockAccession"><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">barcode_scanner</span>Scan Accession Barcode *</label>
+                <input type="text" id="stockAccession" placeholder="Scan barcode, press Enter to queue..." autocomplete="off">
+              </div>
+
+              <details style="margin-bottom:12px;">
+                <summary style="cursor:pointer; font-size:12px; font-weight:600; color:var(--primary);">Bulk Paste Multiple Barcodes</summary>
+                <div style="margin-top:8px;">
+                  <textarea id="stockBulkPaste" placeholder="Paste or rapid-scan multiple accessions (one per line)..." style="min-height:85px; font-size:12px;"></textarea>
+                  <button type="button" class="btn btn-secondary" style="margin-top:6px;" onclick="addBulkStocktakingBarcodes()">Add Lines to Queue</button>
+                </div>
+              </details>
+
+              <div class="row stock-queue-actions" style="gap:10px;">
+                <button type="submit" class="btn" id="btnStockScan"><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">playlist_add</span>Add to Queue</button>
+                <button type="button" class="btn" id="btnStockProcess" onclick="processStocktakingQueue()" disabled><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">fact_check</span>Process Queue (0)</button>
+                <button type="button" class="btn btn-secondary" id="btnStockClear" onclick="clearStocktakingQueue()" disabled>Clear Queue</button>
+              </div>
+            </form>
+
+            <p id="stocktakingQueueSummary" class="subtitle" style="margin-top:12px; margin-bottom:8px;">Queue is empty. Scan multiple items, then click Process Queue.</p>
+            <div class="data-table-wrapper" style="max-height: 210px;">
+              <table class="data-table">
+                <thead><tr><th>#</th><th>Accession</th><th>Shelf</th><th>Condition</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="stocktakingQueueBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1rem;">No items queued.</td></tr></tbody>
+              </table>
             </div>
-            <div class="form-group">
-              <label class="field-lbl" for="stockCondition">Item Condition</label>
-              <select id="stockCondition"><option value="Good" selected>Good</option><option value="Fair / Used">Fair / Used</option><option value="Needs Binding Repair">Needs Binding Repair</option><option value="Damaged">Damaged</option><option value="Missing Spine Label">Missing Spine Label</option></select>
+
+            <h3 style="margin-top:1.25rem; margin-bottom:6px;">Processed Audit Results</h3>
+            <div class="data-table-wrapper" style="max-height: 240px;">
+              <table class="data-table">
+                <thead><tr><th>Time</th><th>Accession</th><th>Title</th><th>Call No.</th><th>Shelf</th><th>Result</th></tr></thead>
+                <tbody id="stocktakingAuditBody"><tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1rem;">No scans processed in this session yet.</td></tr></tbody>
+              </table>
             </div>
           </div>
-          <div class="form-group"><label class="field-lbl scan-option-label" for="stockAccession"><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">barcode_scanner</span>Scan Accession Barcode *</label><input type="text" id="stockAccession" placeholder="Scan barcode, then press Enter to queue..." required autocomplete="off"></div>
-          <div class="row stock-queue-actions" style="gap:10px;">
-            <button type="submit" class="btn" id="btnStockScan"><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">playlist_add</span>Add to Queue</button>
-            <button type="button" class="btn" id="btnStockProcess" onclick="processStocktakingQueue()" disabled><span class="material-symbols-outlined scan-option-icon" aria-hidden="true">fact_check</span>Process Queue (0)</button>
-            <button type="button" class="btn btn-secondary" id="btnStockClear" onclick="clearStocktakingQueue()" disabled>Clear Queue</button>
+
+          <!-- RIGHT: RECONCILE MISSING BOOKS -->
+          <div class="standard-container" style="margin:0; max-width:none; padding:1.5rem;">
+            <h3 style="margin-bottom:4px;">2. Reconcile Missing Books</h3>
+            <p class="subtitle" style="margin-bottom:12px;">Compare scanned barcodes against expected shelf holdings to find missing items.</p>
+
+            <div class="row">
+              <div class="form-group" style="margin-bottom:8px;">
+                <label class="field-lbl" for="stockScopeSection">Section Scope</label>
+                <select id="stockScopeSection">
+                  <option value="ALL">All Sections</option>
+                  <option value="Fic" selected>Fiction (Fic)</option>
+                  <option value="Cir">Circulation (Cir)</option>
+                  <option value="Ref">Reference (Ref)</option>
+                  <option value="Fil">Filipiniana (Fil)</option>
+                  <option value="E">Easy/Everyday (E)</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:8px;">
+                <label class="field-lbl" for="stockScopeCollection">Collection Scope</label>
+                <select id="stockScopeCollection">
+                  <option value="ALL" selected>All Collections</option>
+                  <option value="General Collection">General Collection</option>
+                  <option value="Scholastic">Scholastic</option>
+                  <option value="Textbooks">Textbooks</option>
+                  <option value="Multiple Copies">Multiple Copies</option>
+                  <option value="Non-print">Non-print</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="form-group" style="margin-bottom:10px;">
+                <label class="field-lbl" for="stockScopeDewey">Dewey Range (Optional)</label>
+                <input type="text" id="stockScopeDewey" placeholder="e.g. 500-599">
+              </div>
+              <div class="form-group" style="margin-bottom:10px;">
+                <label class="field-lbl" for="stockScopeSince">Audited Since Date</label>
+                <input type="date" id="stockScopeSince">
+              </div>
+            </div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+              <button type="button" class="btn" id="btnReconcileStock" onclick="runStocktakingReconciliation()">Check Missing Items</button>
+              <button type="button" class="btn" id="btnFlagMissing" style="background:#dc2626;" onclick="flagSelectedMissingBooks()" disabled>Flag Selected Missing</button>
+            </div>
+
+            <div class="data-table-wrapper" style="max-height: 430px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:32px;"><input type="checkbox" id="stockMissingSelectAll" onchange="toggleAllMissingCheckboxes(this.checked)"></th>
+                    <th>Accession</th>
+                    <th>Title &amp; Author</th>
+                    <th>Call No.</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="stockMissingBody">
+                  <tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:1.5rem;">Click <b>Check Missing Items</b> to see unscanned books in this shelf scope.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </form>
-        <p id="stocktakingQueueSummary" class="subtitle" style="margin-top:12px;">Queue is empty. Scan multiple items, then process them together.</p>
-        <div class="data-table-wrapper" style="max-height: 240px; margin-top: 0.75rem;"><table class="data-table"><thead><tr><th>#</th><th>Accession</th><th>Shelf</th><th>Condition</th><th>Queue</th><th>Action</th></tr></thead><tbody id="stocktakingQueueBody"><tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No items queued.</td></tr></tbody></table></div>
-        <h3 style="margin-top:1.5rem;">Processed Audit Results</h3>
-        <div class="data-table-wrapper" style="max-height: 280px; margin-top: 0.75rem;"><table class="data-table"><thead><tr><th>Audit Time</th><th>Accession</th><th>Title</th><th>Call Number</th><th>Shelf</th><th>Audit Result</th></tr></thead><tbody id="stocktakingAuditBody"><tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">No stocktaking scans recorded in this active session.</td></tr></tbody></table></div>
+        </div>
       </div>
     </section>
 
@@ -8092,24 +8215,64 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
     function syncLiveHistories(){if(autoSyncBusy||!currentStaff)return;var active=document.querySelector('.tab-content.active'),id=active?active.id:'';autoSyncBusy=true;try{if(id==='tab-circulation'){loadRecentCheckouts();loadCirculationStatistics();}else if(id==='tab-drops'){loadDropHistory();loadBookDropStatistics();}else if(id==='tab-acquisition'){loadRecentAcquisitions();var o=document.getElementById('acqOrderView');if(o&&!o.hidden)loadAcquisitionOrders();}else if(id==='tab-dropstats')loadBookDropStatistics();else if(id==='tab-staffactivity'&&isAdministrator(currentStaff))loadStaffActivityLog();}finally{setTimeout(function(){autoSyncBusy=false;updateAutoSyncIndicators();},900);}}
     function startAutoSync(){if(autoSyncTimer)clearInterval(autoSyncTimer);autoSyncTimer=setInterval(syncLiveHistories,30000);updateAutoSyncIndicators();}
 
-    // STOCKTAKING SCAN QUEUE & MISSHELVED DETECTOR
+var stockMissingResults = [];
+
+    function addBulkStocktakingBarcodes() {
+      var area = document.getElementById('stockBulkPaste');
+      if (!area) return;
+      var lines = area.value.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
+      if (!lines.length) return showToast('Paste at least one barcode.', 'error');
+      var shelf = (document.getElementById('stockShelfLocation') || {}).value.trim() || 'General';
+      var cond = (document.getElementById('stockCondition') || {}).value || 'Good';
+      var added = 0;
+      lines.forEach(function(acc) {
+        var key = acc.toUpperCase();
+        if (!stocktakingQueue.some(function(q) { return String(q.accession).trim().toUpperCase() === key; })) {
+          stocktakingQueue.push({ accession: acc, shelf: shelf, condition: cond });
+          added++;
+        }
+      });
+      area.value = '';
+      renderStocktakingQueue();
+      showToast('Added ' + added + ' barcode(s) to queue.', 'success', 2000);
+    }
+
     function renderStocktakingQueue() {
       var body = document.getElementById('stocktakingQueueBody');
       var processBtn = document.getElementById('btnStockProcess');
       var clearBtn = document.getElementById('btnStockClear');
       var summary = document.getElementById('stocktakingQueueSummary');
       if (body) {
-        if (!stocktakingQueue.length) body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No items queued.</td></tr>';
-        else body.innerHTML = stocktakingQueue.map(function(q, i) {
-          return '<tr><td>'+(i+1)+'</td><td><code>'+escapeHtml(String(q.accession))+'</code></td><td>'+escapeHtml(q.shelf || 'General')+'</td><td>'+escapeHtml(q.condition || 'Good')+'</td><td><span class="status-badge available">Queued</span></td><td><button type="button" class="btn btn-secondary" style="padding:5px 8px!important;min-width:55px!important" onclick="removeStocktakingQueueItem('+i+')">Remove</button></td></tr>';
-        }).join('');
+        if (!stocktakingQueue.length) {
+          body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1rem;">No items queued.</td></tr>';
+        } else {
+          body.innerHTML = stocktakingQueue.map(function(q, i) {
+            return '<tr><td>' + (i + 1) + '</td><td><code>' + escapeHtml(String(q.accession)) + '</code></td><td>' + escapeHtml(q.shelf || 'General') + '</td><td>' + escapeHtml(q.condition || 'Good') + '</td><td><span class="status-badge available">' + escapeHtml(q.status || 'Queued') + '</span></td><td><button type="button" class="btn btn-secondary" style="padding:4px 8px!important;min-width:50px!important" onclick="removeStocktakingQueueItem(' + i + ')">Remove</button></td></tr>';
+          }).join('');
+        }
       }
-      if (processBtn) { processBtn.disabled = !stocktakingQueue.length || stocktakingQueueBusy; processBtn.innerHTML = '<span class="material-symbols-outlined scan-option-icon" aria-hidden="true">fact_check</span> Process Queue ('+stocktakingQueue.length+')'; }
+      if (processBtn) {
+        processBtn.disabled = !stocktakingQueue.length || stocktakingQueueBusy;
+        processBtn.innerHTML = '<span class="material-symbols-outlined scan-option-icon" aria-hidden="true">fact_check</span> Process Queue (' + stocktakingQueue.length + ')';
+      }
       if (clearBtn) clearBtn.disabled = !stocktakingQueue.length || stocktakingQueueBusy;
-      if (summary) summary.textContent = stocktakingQueue.length ? stocktakingQueue.length+' item(s) waiting. Items are processed one at a time, in queue order.' : 'Queue is empty. Scan multiple items, then process them one at a time.';
+      if (summary) summary.textContent = stocktakingQueue.length ? stocktakingQueue.length + ' item(s) ready for fast batch verification.' : 'Queue is empty. Scan multiple items, then click Process Queue.';
     }
-    function removeStocktakingQueueItem(index) { if (stocktakingQueueBusy) return; stocktakingQueue.splice(index, 1); renderStocktakingQueue(); }
-    function clearStocktakingQueue() { if (stocktakingQueueBusy || !stocktakingQueue.length) return; if (!confirm('Clear all '+stocktakingQueue.length+' queued item(s)?')) return; stocktakingQueue = []; renderStocktakingQueue(); document.getElementById('stockAccession').focus(); }
+
+    function removeStocktakingQueueItem(index) {
+      if (stocktakingQueueBusy) return;
+      stocktakingQueue.splice(index, 1);
+      renderStocktakingQueue();
+    }
+
+    function clearStocktakingQueue() {
+      if (stocktakingQueueBusy || !stocktakingQueue.length) return;
+      if (!confirm('Clear all ' + stocktakingQueue.length + ' queued item(s)?')) return;
+      stocktakingQueue = [];
+      renderStocktakingQueue();
+      document.getElementById('stockAccession').focus();
+    }
+
     function handleStocktakingScan(e) {
       e.preventDefault();
       var input = document.getElementById('stockAccession');
@@ -8118,92 +8281,191 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
       var cond = document.getElementById('stockCondition').value;
       if (!acc) return;
       var key = acc.toUpperCase();
-      if (stocktakingQueue.some(function(q){ return String(q.accession).trim().toUpperCase() === key; })) {
-        showToast('This accession is already in the queue: '+acc, 'error', 3500); input.select(); return;
+      if (stocktakingQueue.some(function(q) { return String(q.accession).trim().toUpperCase() === key; })) {
+        showToast('Duplicate barcode already in queue: ' + acc, 'error', 2500);
+        input.select();
+        return;
       }
-      stocktakingQueue.push({accession:acc, shelf:shelf || 'General', condition:cond || 'Good'});
+      stocktakingQueue.push({ accession: acc, shelf: shelf || 'General', condition: cond || 'Good' });
       input.value = '';
       renderStocktakingQueue();
-      showToast('Added ['+acc+'] to stocktaking queue.', 'success', 1800);
+      showToast('Queued [' + acc + ']', 'success', 1200);
       input.focus();
     }
+
     function processStocktakingQueue() {
       if (stocktakingQueueBusy || !stocktakingQueue.length) return;
       stocktakingQueueBusy = true;
-      var totalAtStart = stocktakingQueue.length;
-      var processed = 0, failed = 0, returned = 0, misplaced = 0, failures = [];
-      renderStocktakingQueue();
+      var btn = document.getElementById('btnStockProcess');
+      if (btn) { btn.disabled = true; btn.textContent = 'Processing ' + stocktakingQueue.length + ' items...'; }
 
-      // Make one server request per accession. Do not send a batch to Apps Script.
-      // Each next item starts only after the previous item's response is received.
-      function processNextStocktakingItem() {
-        if (!stocktakingQueue.length) {
-          finishStocktakingQueue();
-          return;
-        }
-        var item = stocktakingQueue[0];
-        item.status = 'Processing';
-        renderStocktakingQueue();
-        var btn = document.getElementById('btnStockProcess');
-        if (btn) btn.textContent = 'Processing item '+(processed + failed + 1)+' of '+totalAtStart+'…';
-
-        google.script.run.withSuccessHandler(function(res) {
-          var key = String(item.accession || '').trim().toUpperCase();
-          if (res && res.success && res.item) {
-            stocktakingScans.unshift(res.item);
-            stocktakingQueue.shift();
-            processed++;
-            if (res.item.returnedDuringAudit) returned++;
-            if (res.item.isMisshelved) {
-              misplaced++;
-              playNotificationSound('error');
-            }
-            renderStocktakingQueue();
-            renderStocktakingAuditResults();
-          } else {
-            item.status = 'Failed';
-            failed++;
-            failures.push(item.accession+': '+((res && res.message) || 'Audit failed.'));
-            // Keep the failed item in the queue for correction/retry, and move on.
-            renderStocktakingQueue();
-          }
-          processNextStocktakingItem();
-        }).withFailureHandler(function(err) {
-          item.status = 'Failed';
-          failed++;
-          failures.push(item.accession+': '+((err && err.message) || 'Server request failed.'));
-          renderStocktakingQueue();
-          // A failed request does not stop later queued items from being processed.
-          processNextStocktakingItem();
-        }).processStocktakingAudit(item.accession, item.shelf || 'General', item.condition || 'Good', currentStaff ? currentStaff.name : 'Staff');
-      }
-
-      function finishStocktakingQueue() {
+      var batchPayload = stocktakingQueue.slice();
+      google.script.run.withSuccessHandler(function(res) {
         stocktakingQueueBusy = false;
-        stocktakingQueue.forEach(function(q) { if (q.status === 'Processing') q.status = 'Queued'; });
+        var results = (res && Array.isArray(res.results)) ? res.results : [];
+        var failedMap = {};
+        var returned = 0, misplaced = 0;
+
+        results.forEach(function(r) {
+          if (r.success && r.item) {
+            stocktakingScans.unshift(r.item);
+            if (r.item.returnedDuringAudit) returned++;
+            if (r.item.isMisshelved) misplaced++;
+          } else if (r.accession) {
+            failedMap[String(r.accession).trim().toUpperCase()] = r.message || 'Not found';
+          }
+        });
+
+        stocktakingQueue = batchPayload.filter(function(q) {
+          var msg = failedMap[String(q.accession).trim().toUpperCase()];
+          if (msg) { q.status = 'Not Found'; return true; }
+          return false;
+        });
+
+        if (misplaced > 0) playNotificationSound('error');
         renderStocktakingQueue();
         renderStocktakingAuditResults();
-        var input = document.getElementById('stockAccession'); if (input) input.focus();
-        if (failed) {
-          showToast('Queue finished: '+processed+' succeeded, '+failed+' failed and remain queued. '+failures.join(' | '), 'error', 8000);
-        } else {
-          showToast('Queue finished. Processed '+processed+' item(s) one at a time.'+(returned ? ' Active loans returned: '+returned+'.' : '')+(misplaced ? ' Mis-shelved: '+misplaced+'.' : ''), misplaced ? 'error' : 'success', 6000);
-        }
-      }
+        runStocktakingReconciliation();
 
-      processNextStocktakingItem();
+        var input = document.getElementById('stockAccession');
+        if (input) input.focus();
+
+        if (res && res.failed > 0) {
+          showToast('Processed ' + res.processed + ' item(s); ' + res.failed + ' not found in inventory.', 'error', 5000);
+        } else {
+          showToast('Verified ' + (res ? res.processed : 0) + ' item(s).' + (returned ? ' Returned active loans: ' + returned + '.' : '') + (misplaced ? ' Mis-shelved: ' + misplaced + '.' : ''), misplaced ? 'error' : 'success', 4000);
+        }
+      }).withFailureHandler(function(err) {
+        stocktakingQueueBusy = false;
+        renderStocktakingQueue();
+        showToast((err && err.message) || 'Batch audit failed.', 'error', 4000);
+      }).processStocktakingAuditBatch(batchPayload, currentStaff ? currentStaff.name : 'Staff');
     }
+
     function renderStocktakingAuditResults() {
-      var body = document.getElementById('stocktakingAuditBody'); if (!body) return;
-      if (!stocktakingScans.length) { body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.5rem;">No stocktaking scans recorded in this active session.</td></tr>'; return; }
+      var body = document.getElementById('stocktakingAuditBody');
+      if (!body) return;
+      if (!stocktakingScans.length) {
+        body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1rem;">No scans processed in this session yet.</td></tr>';
+        return;
+      }
       body.innerHTML = stocktakingScans.map(function(s) {
         var flag = s.returnedDuringAudit
-          ? '<span class="status-badge available" style="background:#dcfce7;color:#166534;">RETURNED: Active loan closed</span>'
+          ? '<span class="status-badge available">RETURNED: Loan closed</span>'
           : (s.isMisshelved
-            ? '<span class="status-badge overdue" style="background:#fee2e2;color:#b91c1c;">MISPLACED: '+escapeHtml(s.misshelvedReason || 'Shelf mismatch')+'</span>'
-            : '<span class="status-badge available">On Shelf</span>');
-        return '<tr><td><b>'+escapeHtml(s.timestamp || '')+'</b></td><td><code>'+escapeHtml(s.accession || '')+'</code></td><td>'+escapeHtml(s.title || '')+'</td><td><b>'+escapeHtml(s.callNumber || 'N/A')+'</b></td><td>'+escapeHtml(s.shelf || '')+'</td><td>'+flag+'</td></tr>';
+            ? '<span class="status-badge overdue">MISPLACED: ' + escapeHtml(s.misshelvedReason || 'Shelf mismatch') + '</span>'
+            : '<span class="status-badge available">Verified</span>');
+        return '<tr><td><b>' + escapeHtml(s.timestamp || '') + '</b></td><td><code>' + escapeHtml(s.accession || '') + '</code></td><td>' + escapeHtml(s.title || '') + '</td><td><b>' + escapeHtml(s.callNumber || 'N/A') + '</b></td><td>' + escapeHtml(s.shelf || '') + '</td><td>' + flag + '</td></tr>';
       }).join('');
+    }
+
+    function runStocktakingReconciliation() {
+      var sinceEl = document.getElementById('stockScopeSince');
+      if (sinceEl && !sinceEl.value) {
+        var now = new Date();
+        sinceEl.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+      }
+      var btn = document.getElementById('btnReconcileStock');
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+
+      var filters = {
+        section: (document.getElementById('stockScopeSection') || {}).value || 'ALL',
+        collection: (document.getElementById('stockScopeCollection') || {}).value || 'ALL',
+        deweyRange: (document.getElementById('stockScopeDewey') || {}).value || '',
+        sinceDate: sinceEl ? sinceEl.value : ''
+      };
+
+      google.script.run.withSuccessHandler(function(res) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Check Missing Items'; }
+        if (!res || !res.success) return;
+
+        document.getElementById('stockStatExpected').textContent = res.expectedCount;
+        document.getElementById('stockStatVerified').textContent = res.verifiedCount;
+        document.getElementById('stockStatMissing').textContent = res.missingCount;
+        document.getElementById('stockStatMisshelved').textContent = res.misshelvedCount;
+        document.getElementById('stockStatCheckedOut').textContent = res.checkedOutExcluded;
+
+        var pct = res.expectedCount > 0 ? Math.min(100, Math.round((res.verifiedCount / res.expectedCount) * 100)) : 0;
+        var bar = document.getElementById('stockProgressBar');
+        if (bar) bar.style.width = pct + '%';
+
+        stockMissingResults = res.missingItems || [];
+        var body = document.getElementById('stockMissingBody');
+        var flagBtn = document.getElementById('btnFlagMissing');
+        if (flagBtn) flagBtn.disabled = stockMissingResults.length === 0;
+
+        if (!body) return;
+        if (!stockMissingResults.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#15803d; padding:1.5rem;"><b>100% Accounted For!</b> No unscanned items in this scope.</td></tr>';
+          return;
+        }
+        body.innerHTML = stockMissingResults.map(function(m) {
+          var isAlreadyMissing = m.holdStatus.toLowerCase() === 'missing';
+          return '<tr>' +
+            '<td><input type="checkbox" class="stock-missing-cb" value="' + escapeHtml(m.accession) + '" checked></td>' +
+            '<td><code>' + escapeHtml(m.accession) + '</code></td>' +
+            '<td><b>' + escapeHtml(m.title) + '</b><br><small style="color:var(--text-muted);">' + escapeHtml(m.author) + '</small></td>' +
+            '<td>' + escapeHtml(m.callNumber) + '</td>' +
+            '<td><span class="status-badge ' + (isAlreadyMissing ? 'overdue' : 'checked-out') + '">' + (isAlreadyMissing ? 'Flagged Missing' : 'Unscanned') + '</span></td>' +
+          '</tr>';
+        }).join('');
+      }).withFailureHandler(function(err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Check Missing Items'; }
+        showToast((err && err.message) || 'Reconciliation failed.', 'error');
+      }).reconcileStocktakingScope(filters);
+    }
+
+    function toggleAllMissingCheckboxes(checked) {
+      document.querySelectorAll('.stock-missing-cb').forEach(function(cb) { cb.checked = checked; });
+    }
+
+    function flagSelectedMissingBooks() {
+      var selected = Array.prototype.slice.call(document.querySelectorAll('.stock-missing-cb:checked')).map(function(cb) { return cb.value; });
+      if (!selected.length) return showToast('Select at least one item to flag.', 'error');
+      if (!confirm('Mark ' + selected.length + ' unscanned book(s) as Missing in Inventory?')) return;
+
+      var btn = document.getElementById('btnFlagMissing');
+      if (btn) { btn.disabled = true; btn.textContent = 'Flagging...'; }
+
+      google.script.run.withSuccessHandler(function(res) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Flag Selected Missing'; }
+        if (res && res.success) {
+          showToast(res.message, 'success');
+          runStocktakingReconciliation();
+        } else {
+          showToast((res && res.message) || 'Failed to flag items.', 'error');
+        }
+      }).withFailureHandler(function(err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Flag Selected Missing'; }
+        showToast(err.message, 'error');
+      }).flagStocktakingMissingItems(selected, currentStaff ? currentStaff.name : 'Staff');
+    }
+
+    function exportStocktakingCsv(type) {
+      var rows = [];
+      if (type === 'missing') {
+        if (!stockMissingResults.length) return showToast('Run Check Missing Items first.', 'info');
+        rows.push(['Accession', 'Title', 'Author', 'Section', 'Call Number', 'Collection', 'Status']);
+        stockMissingResults.forEach(function(m) {
+          rows.push([m.accession, m.title, m.author, m.section, m.callNumber, m.collection, m.holdStatus]);
+        });
+      } else {
+        if (!stocktakingScans.length) return showToast('No scanned items in this session yet.', 'info');
+        rows.push(['Time', 'Accession', 'Title', 'Call Number', 'Shelf', 'Condition', 'Result']);
+        stocktakingScans.forEach(function(s) {
+          rows.push([s.timestamp, s.accession, s.title, s.callNumber, s.shelf, s.condition, s.isMisshelved ? 'MISPLACED: ' + s.misshelvedReason : s.circulationStatus]);
+        });
+      }
+      var csv = rows.map(function(r) {
+        return r.map(function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+      }).join('\r\n');
+      var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'stocktaking_' + type + '_' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
 
     // WEEDING REGISTER
