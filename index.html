@@ -5302,7 +5302,7 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
               <div class="circ-loan-row" id="circLoanDaysGroup">
                 <div>
                   <label class="field-lbl" for="circLoanDays">Loan period</label>
-                  <span class="circ-field-help">Auto: 3 days Cir / 5 days Fic</span>
+                  <span class="circ-field-help" id="circLoanDaysHelp">Auto: 5 days Fiction / 3 days Non-fiction</span>
                 </div>
                 <div class="circ-loan-input">
                   <input type="number" id="circLoanDays" value="3" min="1" max="60">
@@ -8022,7 +8022,35 @@ EED-GC0002" oninput="updateCircBatchCounter()"></textarea>
     });
 
     var cPat = document.getElementById('circPatronId'); if (cPat) cPat.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); var cAcc = document.getElementById('circAccessionNo'); if (cAcc) cAcc.focus(); } });
-    var cAcc = document.getElementById('circAccessionNo'); if (cAcc) cAcc.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); handleCirculation(); } });
+    var cAcc = document.getElementById('circAccessionNo');
+if (cAcc) {
+  cAcc.addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); handleCirculation(); } });
+  cAcc.addEventListener('change', function() { autoDetectCircLoanDays(this.value); });
+}
+
+function autoDetectCircLoanDays(accession) {
+  var acc = String(accession || '').trim();
+  var roomCb = document.getElementById('circIsRoomUse');
+  if (!acc || currentCircMode !== 'checkout' || (roomCb && roomCb.checked)) return;
+  if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+
+  google.script.run.withSuccessHandler(function(res) {
+    if (!res || !res.success || !res.book) return;
+    var currentAcc = (document.getElementById('circAccessionNo') || {}).value || '';
+    if (currentAcc.trim().toLowerCase() !== acc.toLowerCase()) return;
+
+    var genre = String(res.book.type || '').trim().toLowerCase();
+    var sec = String(res.book.section || '').trim().toLowerCase();
+    var isNonFiction = genre.indexOf('non') !== -1;
+    var isFiction = !isNonFiction && (genre === 'fiction' || sec === 'fic' || sec === 'e');
+    var days = isFiction ? 5 : 3;
+
+    var daysInput = document.getElementById('circLoanDays');
+    var helpEl = document.getElementById('circLoanDaysHelp');
+    if (daysInput) daysInput.value = days;
+    if (helpEl) helpEl.textContent = 'Auto-assigned: ' + days + ' days (' + (isFiction ? 'Fiction' : 'Non-fiction') + ')';
+  }).lookupBook(acc);
+}ault(); handleCirculation(); } });
 
     // RECENT CHECKOUTS
     function loadRecentCheckouts() {
