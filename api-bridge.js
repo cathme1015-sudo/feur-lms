@@ -1,4 +1,4 @@
-window.FEUR_API_URL = "hhttps://script.google.com/macros/s/AKfycbx80_ha-1fyJvHAs7LYM5j3oRMeXsixttrBZK2yqM7opVb9J0dWbwlzp0QOptuDFLkMGA/exec";
+window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbx80_ha-1fyJvHAs7LYM5j3oRMeXsixttrBZK2yqM7opVb9J0dWbwlzp0QOptuDFLkMGA/exec";
 
 (function () {
   const CACHEABLE_READS = new Set([
