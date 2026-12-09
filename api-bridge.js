@@ -88,15 +88,37 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbx80_ha-1fyJvHAs7
     });
   }
 
-  async function callViaPost(payloadObj) {
-    const res = await fetch(window.FEUR_API_URL, {
-      method: "POST",
-      redirect: "follow",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payloadObj)
-    });
-    const text = await res.text();
-    return JSON.parse(text);
+  async function callViaPost(payloadObj, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetch(window.FEUR_API_URL, {
+        method: "POST",
+        redirect: "follow",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payloadObj),
+        signal: controller.signal
+      });
+      const responseText = await res.text();
+
+      if (!res.ok) {
+        throw new Error("Apps Script returned HTTP " + res.status + ". " + responseText.slice(0, 300));
+      }
+
+      try {
+        return JSON.parse(responseText);
+      } catch (parseError) {
+        throw new Error("Apps Script returned a non-JSON response. Check deployment access and execution logs.");
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") {
+        throw new Error("POST request timed out after " + Math.round(timeoutMs / 1000) + " seconds.");
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function createRunner(successHandler, failureHandler, userObject) {
@@ -137,10 +159,13 @@ window.FEUR_API_URL = "https://script.google.com/macros/s/AKfycbx80_ha-1fyJvHAs7
             }
 
             const serialized = JSON.stringify(payloadObj);
+            // Allow Apps Script more time for spreadsheet operations and lock waits.
+            // Keep the timeout consistent for JSONP and POST requests.
+            const REQUEST_TIMEOUT_MS = 60000;
             const data =
               serialized.length > 1800
-                ? await callViaPost(payloadObj)
-                : await callViaJsonp(payloadObj, 20000);
+                ? await callViaPost(payloadObj, REQUEST_TIMEOUT_MS)
+                : await callViaJsonp(payloadObj, REQUEST_TIMEOUT_MS);
 
             if (!data || !data.ok) {
               throw new Error((data && data.error) || "Server error");
