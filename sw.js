@@ -1,4 +1,4 @@
-const CACHE_NAME = "feur-lms-shell-v29";
+const CACHE_NAME = "feur-lms-shell-v30";
 const CORE_ASSETS = [
   "./",
   "./index.html",
